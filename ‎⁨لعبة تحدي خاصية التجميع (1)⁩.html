@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تحدي خاصية التجميع في الضرب</title>
+    <!-- تحميل Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- تحميل خط تجوال العربي الجميل -->
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;900&display=swap" rel="stylesheet">
+    <!-- تحميل مكتبة Tone.js للأصوات التفاعلية -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Tajawal', sans-serif;
+            background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 50%, #e0e7ff 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+            user-select: none;
+        }
+
+        /* تأثيرات الأزرار ثلاثية الأبعاد */
+        .game-btn {
+            transition: all 0.15s ease;
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.15);
+        }
+        .game-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15);
+        }
+
+        /* حركة اهتزاز عند الإجابة الخاطئة */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            50% { transform: translateX(8px); }
+            75% { transform: translateX(-8px); }
+        }
+        .animate-shake {
+            animation: shake 0.4s ease-in-out;
+        }
+
+        /* حركة نبض عند الإجابة الصحيحة */
+        @keyframes pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+            100% { transform: scale(1); }
+        }
+        .animate-pop {
+            animation: pop 0.4s ease-in-out;
+        }
+
+        /* تنسيق المعادلات الرياضية لضمان ظهورها في سطر واحد ومستوى أفقي ثابت */
+        .math-expr {
+            direction: rtl;
+            unicode-bidi: isolate;
+            white-space: nowrap;
+        }
+
+        /* تأثير وهج الشمعة المشتعلة */
+        @keyframes flicker {
+            0%, 100% { transform: scale(1) rotate(-2deg); opacity: 1; }
+            50% { transform: scale(1.12) rotate(2deg); opacity: 0.9; }
+        }
+        .candle-lit {
+            filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.9)) drop-shadow(0 0 16px rgba(245, 158, 11, 0.6));
+            animation: flicker 1.5s infinite ease-in-out;
+        }
+        .candle-unlit {
+            filter: grayscale(100%) opacity(0.35);
+            transition: all 0.5s ease;
+        }
+
+        /* جزيئات الاحتفال */
+        .confetti {
+            position: fixed;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 50;
+            animation: fall linear forwards;
+        }
+        @keyframes fall {
+            to {
+                transform: translateY(100vh) rotate(720deg);
+                opacity: 0;
+            }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center p-3 sm:p-6">
+
+    <!-- الحاوية الرئيسية للعبة -->
+    <div id="game-container" class="w-full max-w-2xl bg-white/95 backdrop-blur-sm rounded-3xl shadow-2xl border-4 border-white overflow-hidden">
+        
+        <!-- شريط المعلومات العلوي -->
+        <div id="header-bar" class="hidden bg-gradient-to-l from-indigo-600 to-blue-500 p-3 sm:p-4 text-white flex justify-between items-center shadow-md gap-2">
+            <div class="flex items-center gap-1.5 bg-white/20 px-3 py-1 rounded-full text-sm sm:text-base">
+                <span>⭐</span>
+                <span class="font-bold"><span id="score-display">٠</span></span>
+            </div>
+            <div class="font-bold text-xs sm:text-base bg-white/20 px-3 py-1 rounded-full">
+                المرحلة <span id="stage-display">١</span> | <span id="question-counter">١</span>/<span id="total-questions">٦</span>
+            </div>
+            <button onclick="toggleSound()" id="sound-btn" class="p-1.5 sm:p-2 bg-white/20 rounded-full hover:bg-white/30 transition text-sm" title="تشغيل/كتم الصوت">
+                🔊
+            </button>
+        </div>
+
+        <!-- شريط شموع المعرفة (تشتعل مع كل إجابة صحيحة) -->
+        <div id="candles-bar" class="hidden bg-indigo-950/90 px-4 py-2.5 flex items-center justify-center gap-2 sm:gap-4 border-b-2 border-amber-400/30 transition-all duration-700">
+            <span class="text-xs sm:text-sm font-bold text-amber-200 ml-1">أنر فكرك:</span>
+            <div id="candles-container" class="flex items-center gap-2 sm:gap-3 text-xl sm:text-2xl">
+                <!-- سيتم إنشاء الشموع هنا ديناميكياً -->
+            </div>
+        </div>
+
+        <!-- شريط التقدم -->
+        <div id="progress-container" class="hidden w-full bg-gray-200 h-2.5">
+            <div id="progress-bar" class="bg-emerald-500 h-2.5 transition-all duration-500" style="width: 0%"></div>
+        </div>
+
+        <!-- شاشة البداية -->
+        <div id="start-screen" class="p-6 sm:p-10 text-center flex flex-col items-center justify-center">
+            <div class="w-20 h-20 sm:w-24 sm:h-24 bg-indigo-100 rounded-full flex items-center justify-center text-4xl sm:text-5xl mb-4 shadow-inner animate-bounce">
+                🧮
+            </div>
+            <h1 class="text-2xl sm:text-4xl font-black text-indigo-900 mb-2">
+                تحدي خاصية التجميع في الضرب
+            </h1>
+            <p class="text-gray-600 text-sm sm:text-base mb-5 max-w-md leading-relaxed">
+                أدخل اسمك واختر (طالب / طالبة) لتبدأ التحدي وتحصل على شهادة تقدير باسمك!
+            </p>
+
+            <!-- نموذج بيانات المتعلم -->
+            <div class="w-full max-w-sm bg-indigo-50/70 p-4 rounded-2xl border-2 border-indigo-100 mb-6">
+                <div class="mb-3 text-right">
+                    <label for="student-name" class="block text-sm font-bold text-indigo-900 mb-1">اسمك الجميل:</label>
+                    <input type="text" id="student-name" placeholder="اكتب اسمك هنا..." class="w-full px-4 py-2.5 rounded-xl border-2 border-indigo-200 focus:border-indigo-500 focus:outline-none text-indigo-900 font-bold text-center bg-white">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <button type="button" onclick="selectGender('male')" id="btn-male" class="py-2.5 rounded-xl border-2 border-indigo-500 bg-indigo-600 text-white font-bold transition flex items-center justify-center gap-1.5">
+                        <span>👦</span> طالب
+                    </button>
+                    <button type="button" onclick="selectGender('female')" id="btn-female" class="py-2.5 rounded-xl border-2 border-indigo-200 bg-white text-indigo-900 font-bold transition flex items-center justify-center gap-1.5">
+                        <span>👧</span> طالبة
+                    </button>
+                </div>
+                <p id="name-error" class="hidden text-rose-600 text-xs font-bold mt-2">الرجاء كتابة الاسم قبل البدء! 😊</p>
+            </div>
+
+            <button onclick="startGame()" class="game-btn bg-gradient-to-l from-indigo-600 to-blue-500 text-white text-xl font-bold py-3.5 px-12 rounded-2xl hover:brightness-110 w-full sm:w-auto mb-4">
+                ابدأ اللعب 🚀
+            </button>
+            <div class="text-xs sm:text-sm font-bold text-indigo-700/80">
+                إعداد المعلمة: فاطمة شنيمر
+            </div>
+        </div>
+
+        <!-- شاشة اللعب -->
+        <div id="play-screen" class="hidden p-4 sm:p-8 text-center">
+            <div class="inline-block bg-indigo-100 text-indigo-800 text-xs sm:text-sm font-bold px-3 py-1 rounded-full mb-3" id="question-badge">
+                المرحلة ١ • سؤال الصورة الأولى
+            </div>
+
+            <h2 id="question-title" class="text-lg sm:text-2xl font-black text-gray-800 mb-5">
+                ما هو العدد المفقود في المربع؟
+            </h2>
+
+            <!-- صندوق المعادلة (يظهر في أسئلة العدد المفقود) -->
+            <div id="equation-box" class="bg-blue-50/80 border-2 border-blue-200 rounded-2xl p-3 sm:p-5 mb-6 flex items-center justify-center overflow-x-auto">
+                <div id="equation-text" class="math-expr text-lg sm:text-3xl font-black text-indigo-950 flex items-center justify-center">
+                </div>
+            </div>
+
+            <!-- شبكة الخيارات -->
+            <div id="options-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+            </div>
+
+            <!-- صندوق التغذية الراجعة والشرح -->
+            <div id="feedback-box" class="hidden mt-5 p-4 rounded-2xl text-center font-bold text-sm sm:text-base border-2 transition-all">
+                <div id="feedback-text" class="mb-3"></div>
+                <button id="next-btn" onclick="nextQuestion()" class="game-btn bg-indigo-600 text-white px-8 py-2.5 rounded-xl font-bold hover:bg-indigo-700">
+                    السؤال التالي ⬅️
+                </button>
+            </div>
+        </div>
+
+        <!-- شاشة النهاية (مع شهادة التقدير) -->
+        <div id="end-screen" class="hidden p-4 sm:p-8 text-center flex flex-col items-center">
+            
+            <!-- شهادة الشكر والتقدير -->
+            <div class="w-full bg-gradient-to-b from-amber-50 via-white to-amber-50 border-8 border-double border-amber-500 rounded-3xl p-5 sm:p-8 shadow-xl relative overflow-hidden mb-6">
+                <div class="absolute top-2 right-2 text-amber-300/60 text-2xl sm:text-3xl">✨</div>
+                <div class="absolute top-2 left-2 text-amber-300/60 text-2xl sm:text-3xl">✨</div>
+                <div class="absolute bottom-2 right-2 text-amber-300/60 text-2xl sm:text-3xl">🌟</div>
+                <div class="absolute bottom-2 left-2 text-amber-300/60 text-2xl sm:text-3xl">🌟</div>
+
+                <div class="text-4xl sm:text-5xl mb-2" id="end-emoji">🏆</div>
+                <h2 class="text-2xl sm:text-3xl font-black text-amber-600 mb-1">شهادة شكر وتقدير</h2>
+                <div class="w-24 h-1 bg-amber-400 mx-auto rounded-full mb-4"></div>
+
+                <p class="text-gray-700 text-sm sm:text-base font-bold mb-1" id="cert-intro">تُمنح هذه الشهادة بكل فخر واعتزاز إلى</p>
+                <div class="text-2xl sm:text-3xl font-black text-indigo-900 my-2 px-4 py-1 inline-block border-b-2 border-dashed border-amber-400" id="cert-name">
+                    البطل / البطلة
+                </div>
+
+                <p class="text-gray-700 text-sm sm:text-base font-bold mt-2 leading-relaxed" id="cert-body">
+                    لإتمامه تحدي خاصية التجميع في الضرب بنجاح!
+                </p>
+
+                <div class="bg-white/80 border-2 border-amber-200 rounded-2xl p-3 my-4 inline-block min-w-[160px]">
+                    <div class="text-xs text-amber-700 font-bold mb-0.5">النتيجة النهائية</div>
+                    <div class="text-3xl font-black text-indigo-900">
+                        <span id="final-score">٠</span> / <span id="final-total">٦٠</span>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row justify-between items-center gap-3 mt-4 pt-3 border-t border-amber-200/80 text-sm font-bold text-indigo-900">
+                    <div>تمنياتنا لك بمزيد من التفوق! 🌸</div>
+                    <div class="text-indigo-800 bg-amber-100/70 px-4 py-1.5 rounded-full border border-amber-300">
+                        إعداد المعلمة: فاطمة شنيمر
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="restartToStart()" class="game-btn bg-gradient-to-l from-emerald-500 to-teal-500 text-white text-lg font-bold py-3.5 px-10 rounded-2xl hover:brightness-110 w-full sm:w-auto">
+                العب مرة أخرى 🔄
+            </button>
+        </div>
+
+    </div>
+
+    <script>
+        // دالة لتحويل الأرقام إلى الأرقام العربية الشرقية (٠١٢٣٤٥٦٧٨٩)
+        function toArabicDigits(num) {
+            const arabicDigits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+            return String(num).replace(/\d/g, d => arabicDigits[d]);
+        }
+
+        // إعداد الصوت باستخدام Tone.js (بدون روابط خارجية)
+        let soundEnabled = true;
+        let synth = null;
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            try {
+                if (typeof Tone === 'undefined') return;
+                if (!synth) synth = new Tone.Synth().toDestination();
+                Tone.start();
+                if (type === 'correct') {
+                    synth.triggerAttackRelease("C5", "8n");
+                    setTimeout(() => synth.triggerAttackRelease("E5", "8n"), 100);
+                    setTimeout(() => synth.triggerAttackRelease("G5", "4n"), 200);
+                } else if (type === 'wrong') {
+                    synth.triggerAttackRelease("E3", "8n");
+                    setTimeout(() => synth.triggerAttackRelease("C3", "4n"), 150);
+                } else if (type === 'win') {
+                    const notes = ["C5", "E5", "G5", "C6"];
+                    notes.forEach((n, i) => {
+                        setTimeout(() => synth.triggerAttackRelease(n, "8n"), i * 120);
+                    });
+                }
+            } catch (e) {
+                console.log("Audio error:", e);
+            }
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            const soundBtn = document.getElementById('sound-btn');
+            if (soundBtn) {
+                soundBtn.textContent = soundEnabled ? '🔊' : '🔇';
+            }
+        }
+
+        // قاعدة بيانات الأسئلة مقسمة إلى مراحل (تبدأ بالأسئلة الموجودة في الصور)
+        const questions = [
+            {
+                stage: 1,
+                type: 'missing',
+                badge: 'المرحلة ١ • سؤال الصورة الأولى',
+                title: 'ما هو العدد المفقود في المربع؟',
+                leftPart: '(٧×<span class="missing-slot inline-block w-8 h-8 sm:w-12 sm:h-11 bg-white border-2 sm:border-4 border-dashed border-indigo-400 rounded-lg align-middle leading-7 sm:leading-9 text-indigo-600 text-sm sm:text-2xl">؟</span>)×٦',
+                rightPart: '٧×(٣×٦)',
+                options: [3, 6, 7, 1],
+                answer: 3,
+                explanation: 'أحسنت! أنرت شمعة جديدة! بتطبيق خاصية التجميع، الأعداد هي: ٧، ٣، ٦.'
+            },
+            {
+                stage: 1,
+                type: 'incorrect',
+                badge: 'المرحلة ١ • سؤال ١٨ من الصورة',
+                title: 'حدد الجملة غير الصحيحة:',
+                options: [
+                    { text: '٥×(١×٣) = (٥×١)×٣', isWrong: false },
+                    { text: '(٣×٣)×٢ = ٣×(٣×٢)', isWrong: false },
+                    { text: '٢×(٤×٦) = (٢×٤)×٦', isWrong: false },
+                    { text: '٤×(٤×٤) = ٢×(٤×٤)', isWrong: true }
+                ],
+                explanation: 'رائع! الجملة خاطئة لأن الطرف الأيمن يساوي ٦٤ بينما الأيسر ٣٢.'
+            },
+            {
+                stage: 2,
+                type: 'missing',
+                badge: 'المرحلة ٢ • تحدي التركيز',
+                title: 'أكمل العدد المفقود لتصبح الجملة صحيحة:',
+                leftPart: '٥×(٢×٩)',
+                rightPart: '(<span class="missing-slot inline-block w-8 h-8 sm:w-12 sm:h-11 bg-white border-2 sm:border-4 border-dashed border-indigo-400 rounded-lg align-middle leading-7 sm:leading-9 text-indigo-600 text-sm sm:text-2xl">؟</span>×٢)×٩',
+                options: [2, 9, 5, 10],
+                answer: 5,
+                explanation: 'ممتاز! لم تتغير الأعداد، فقط مكان الأقواس. العدد المفقود هو ٥.'
+            },
+            {
+                stage: 2,
+                type: 'incorrect',
+                badge: 'المرحلة ٢ • تحدي التركيز',
+                title: 'أي من الجمل التالية غير صحيحة؟',
+                options: [
+                    { text: '(٨×٢)×٤ = ٨×(٢×٤)', isWrong: false },
+                    { text: '٣×(٥×٧) = (٣×٥)×٧', isWrong: false },
+                    { text: '٦×(٢×٣) = ٦×(٣×٣)', isWrong: true },
+                    { text: '(١×٩)×٤ = ١×(٩×٤)', isWrong: false }
+                ],
+                explanation: 'أحسنت الاكتشاف! في الطرف الأيمن يوجد ٢ وفي الأيسر ٣ بدلاً من ٢.'
+            },
+            {
+                stage: 3,
+                type: 'missing',
+                badge: 'المرحلة ٣ • تحدي العباقرة',
+                title: 'أوجد العدد المفقود:',
+                leftPart: '(٤×٨)×<span class="missing-slot inline-block w-8 h-8 sm:w-12 sm:h-11 bg-white border-2 sm:border-4 border-dashed border-indigo-400 rounded-lg align-middle leading-7 sm:leading-9 text-indigo-600 text-sm sm:text-2xl">؟</span>',
+                rightPart: '٤×(٨×٢)',
+                options: [8, 4, 3, 2],
+                answer: 2,
+                explanation: 'إجابة ذكية! العدد المفقود هو ٢ لتصبح كلا الجهتين متساويتين.'
+            },
+            {
+                stage: 3,
+                type: 'incorrect',
+                badge: 'المرحلة ٣ • التحدي الأخير',
+                title: 'اختر الجملة الخاطئة بين الجمل التالية:',
+                options: [
+                    { text: '٢×(٥×٥) = (٢×٥)×٥', isWrong: false },
+                    { text: '(٧×٣)×١ = ٧×(٣×٧)', isWrong: true },
+                    { text: '٩×(٢×٤) = (٩×٢)×٤', isWrong: false },
+                    { text: '(٦×١)×٨ = ٦×(١×٨)', isWrong: false }
+                ],
+                explanation: 'بطل! أنرت جميع الشموع! الطرف الأيمن ٢١ بينما الأيسر ١٤٧.'
+            }
+        ];
+
+        // مراجع عناصر الصفحة
+        const startScreen = document.getElementById('start-screen');
+        const playScreen = document.getElementById('play-screen');
+        const endScreen = document.getElementById('end-screen');
+        const headerBar = document.getElementById('header-bar');
+        const candlesBar = document.getElementById('candles-bar');
+        const candlesContainer = document.getElementById('candles-container');
+        const progressContainer = document.getElementById('progress-container');
+        const progressBar = document.getElementById('progress-bar');
+        const scoreDisplay = document.getElementById('score-display');
+        const stageDisplay = document.getElementById('stage-display');
+        const questionCounter = document.getElementById('question-counter');
+        const totalQuestionsEl = document.getElementById('total-questions');
+        const questionBadge = document.getElementById('question-badge');
+        const questionTitle = document.getElementById('question-title');
+        const equationBox = document.getElementById('equation-box');
+        const equationText = document.getElementById('equation-text');
+        const optionsGrid = document.getElementById('options-grid');
+        const feedbackBox = document.getElementById('feedback-box');
+        const feedbackText = document.getElementById('feedback-text');
+        const nextBtn = document.getElementById('next-btn');
+
+        // متغيرات حالة اللعبة
+        let currentIdx = 0;
+        let score = 0;
+        let answered = false;
+        let studentName = '';
+        let studentGender = 'male'; // 'male' أو 'female'
+
+        // تهيئة العدد الكلي للأسئلة
+        totalQuestionsEl.textContent = toArabicDigits(questions.length);
+
+        // اختيار الجنس (طالب / طالبة)
+        function selectGender(gender) {
+            studentGender = gender;
+            const btnMale = document.getElementById('btn-male');
+            const btnFemale = document.getElementById('btn-female');
+            if (gender === 'male') {
+                btnMale.className = 'py-2.5 rounded-xl border-2 border-indigo-500 bg-indigo-600 text-white font-bold transition flex items-center justify-center gap-1.5';
+                btnFemale.className = 'py-2.5 rounded-xl border-2 border-indigo-200 bg-white text-indigo-900 font-bold transition flex items-center justify-center gap-1.5';
+            } else {
+                btnFemale.className = 'py-2.5 rounded-xl border-2 border-pink-500 bg-pink-500 text-white font-bold transition flex items-center justify-center gap-1.5';
+                btnMale.className = 'py-2.5 rounded-xl border-2 border-indigo-200 bg-white text-indigo-900 font-bold transition flex items-center justify-center gap-1.5';
+            }
+        }
+
+        // إنشاء شموع المعرفة
+        function initCandles() {
+            candlesContainer.innerHTML = '';
+            for (let i = 0; i < questions.length; i++) {
+                const span = document.createElement('span');
+                span.id = `candle-${i}`;
+                span.className = 'candle-unlit';
+                span.textContent = '🕯️';
+                candlesContainer.appendChild(span);
+            }
+        }
+
+        // بدء اللعبة
+        function startGame() {
+            const nameInput = document.getElementById('student-name');
+            const nameError = document.getElementById('name-error');
+            const enteredName = nameInput.value.trim();
+
+            if (!enteredName) {
+                nameError.classList.remove('hidden');
+                nameInput.classList.add('border-rose-400', 'animate-shake');
+                setTimeout(() => nameInput.classList.remove('animate-shake'), 400);
+                return;
+            }
+            nameError.classList.add('hidden');
+            nameInput.classList.remove('border-rose-400');
+            studentName = enteredName;
+
+            currentIdx = 0;
+            score = 0;
+            scoreDisplay.textContent = toArabicDigits(score);
+            initCandles();
+
+            startScreen.classList.add('hidden');
+            endScreen.classList.add('hidden');
+            playScreen.classList.remove('hidden');
+            headerBar.classList.remove('hidden');
+            candlesBar.classList.remove('hidden');
+            progressContainer.classList.remove('hidden');
+
+            loadQuestion();
+        }
+
+        // العودة لشاشة البداية لتغيير الاسم أو الإعادة
+        function restartToStart() {
+            endScreen.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+        }
+
+        // تحميل السؤال الحالي
+        function loadQuestion() {
+            answered = false;
+            const q = questions[currentIdx];
+
+            // تحديث العداد والمرحلة وشريط التقدم
+            stageDisplay.textContent = toArabicDigits(q.stage);
+            questionCounter.textContent = toArabicDigits(currentIdx + 1);
+            const progressPct = (currentIdx / questions.length) * 100;
+            progressBar.style.width = `${progressPct}%`;
+
+            // إخفاء صندوق التغذية الراجعة
+            feedbackBox.classList.add('hidden');
+            feedbackBox.className = 'hidden mt-5 p-4 rounded-2xl text-center font-bold text-sm sm:text-base border-2 transition-all';
+
+            questionBadge.textContent = q.badge;
+            questionTitle.textContent = q.title;
+            optionsGrid.innerHTML = '';
+
+            if (q.type === 'missing') {
+                equationBox.classList.remove('hidden');
+                equationText.innerHTML = `<span>${q.leftPart}</span> <span class="text-blue-500 mx-1.5 sm:mx-2">=</span> <span>${q.rightPart}</span>`;
+                optionsGrid.className = 'grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4';
+
+                q.options.forEach(opt => {
+                    const btn = document.createElement('button');
+                    btn.className = 'game-btn bg-white border-2 border-indigo-200 hover:border-indigo-500 hover:bg-indigo-50 text-indigo-900 text-2xl sm:text-3xl font-black py-3 sm:py-4 rounded-2xl';
+                    btn.textContent = toArabicDigits(opt);
+                    btn.onclick = () => checkMissingAnswer(opt, btn, q);
+                    optionsGrid.appendChild(btn);
+                });
+
+            } else if (q.type === 'incorrect') {
+                equationBox.classList.add('hidden');
+                optionsGrid.className = 'grid grid-cols-1 gap-3';
+
+                q.options.forEach(opt => {
+                    const btn = document.createElement('button');
+                    btn.className = 'game-btn math-expr bg-white border-2 border-indigo-200 hover:border-indigo-500 hover:bg-indigo-50 text-indigo-900 text-sm sm:text-xl md:text-2xl font-bold py-3 sm:py-4 px-2 sm:px-5 rounded-2xl flex items-center justify-center';
+                    btn.textContent = opt.text;
+                    btn.onclick = () => checkIncorrectAnswer(opt, btn, q);
+                    optionsGrid.appendChild(btn);
+                });
+            }
+        }
+
+        // معالجة الإجابة الصحيحة
+        function handleCorrect(btn, explanation) {
+            playSound('correct');
+            score += 10;
+            scoreDisplay.textContent = toArabicDigits(score);
+
+            btn.classList.remove('bg-white', 'border-indigo-200', 'hover:bg-indigo-50');
+            btn.classList.add('bg-emerald-500', 'text-white', 'border-emerald-600', 'animate-pop');
+
+            // إشعال الشمعة الحالية لتنير فكر المتعلم!
+            const currentCandle = document.getElementById(`candle-${currentIdx}`);
+            if (currentCandle) {
+                currentCandle.classList.remove('candle-unlit');
+                currentCandle.classList.add('candle-lit');
+            }
+
+            feedbackBox.classList.remove('hidden');
+            feedbackBox.classList.add('bg-emerald-50', 'border-emerald-300', 'text-emerald-800');
+            feedbackText.textContent = '✅ ' + explanation;
+            nextBtn.textContent = currentIdx === questions.length - 1 ? 'عرض الشهادة 🏆' : 'السؤال التالي ⬅️';
+            spawnConfetti(12);
+        }
+
+        // معالجة الإجابة الخاطئة
+        function handleWrong(btn, explanation) {
+            playSound('wrong');
+            btn.classList.remove('bg-white', 'border-indigo-200', 'hover:bg-indigo-50');
+            btn.classList.add('bg-rose-500', 'text-white', 'border-rose-600', 'animate-shake');
+
+            feedbackBox.classList.remove('hidden');
+            feedbackBox.classList.add('bg-rose-50', 'border-rose-300', 'text-rose-800');
+            feedbackText.textContent = '❌ ' + explanation;
+            nextBtn.textContent = currentIdx === questions.length - 1 ? 'عرض الشهادة 🏆' : 'السؤال التالي ⬅️';
+        }
+
+        // التحقق من إجابة السؤال (إيجاد العدد المفقود)
+        function checkMissingAnswer(selected, btn, q) {
+            if (answered) return;
+            answered = true;
+
+            const slot = document.querySelector('.missing-slot');
+            if (slot) {
+                slot.textContent = toArabicDigits(q.answer);
+                slot.classList.remove('border-dashed', 'border-indigo-400', 'bg-white');
+                slot.classList.add('bg-emerald-100', 'border-emerald-500', 'text-emerald-700');
+            }
+
+            if (selected === q.answer) {
+                handleCorrect(btn, q.explanation);
+            } else {
+                handleWrong(btn, q.explanation);
+                Array.from(optionsGrid.children).forEach(child => {
+                    if (child.textContent === toArabicDigits(q.answer)) {
+                        child.classList.remove('bg-white', 'border-indigo-200');
+                        child.classList.add('bg-emerald-500', 'text-white', 'border-emerald-600');
+                    }
+                });
+            }
+        }
+
+        // التحقق من إجابة السؤال (تحديد الجملة الخاطئة)
+        function checkIncorrectAnswer(selectedObj, btn, q) {
+            if (answered) return;
+            answered = true;
+
+            if (selectedObj.isWrong) {
+                handleCorrect(btn, q.explanation);
+            } else {
+                handleWrong(btn, q.explanation);
+                Array.from(optionsGrid.children).forEach((child, idx) => {
+                    if (q.options[idx].isWrong) {
+                        child.classList.remove('bg-white', 'border-indigo-200');
+                        child.classList.add('bg-emerald-500', 'text-white', 'border-emerald-600');
+                    }
+                });
+            }
+        }
+
+        // الانتقال للسؤال التالي
+        function nextQuestion() {
+            currentIdx++;
+            if (currentIdx < questions.length) {
+                loadQuestion();
+            } else {
+                showEndScreen();
+            }
+        }
+
+        // عرض شاشة النهاية مع الشهادة المخصصة
+        function showEndScreen() {
+            playSound('win');
+            progressBar.style.width = '100%';
+            playScreen.classList.add('hidden');
+            headerBar.classList.add('hidden');
+            candlesBar.classList.add('hidden');
+            progressContainer.classList.add('hidden');
+            endScreen.classList.remove('hidden');
+
+            const maxScore = questions.length * 10;
+            document.getElementById('final-score').textContent = toArabicDigits(score);
+            document.getElementById('final-total').textContent = toArabicDigits(maxScore);
+
+            const isFemale = studentGender === 'female';
+            document.getElementById('cert-intro').textContent = isFemale
+                ? 'تُمنح هذه الشهادة بكل فخر واعتزاز إلى الطالبة المبدعة:'
+                : 'تُمنح هذه الشهادة بكل فخر واعتزاز إلى الطالب المبدع:';
+            
+            document.getElementById('cert-name').textContent = studentName;
+
+            document.getElementById('cert-body').textContent = isFemale
+                ? 'لإتمامها تحدي خاصية التجميع في الضرب بنجاح وتميز!'
+                : 'لإتمامه تحدي خاصية التجميع في الضرب بنجاح وتميز!';
+
+            const emoji = document.getElementById('end-emoji');
+
+            if (score === maxScore) {
+                emoji.textContent = '🏆';
+                spawnConfetti(40);
+            } else if (score >= maxScore / 2) {
+                emoji.textContent = '🌟';
+            } else {
+                emoji.textContent = '💪';
+            }
+        }
+
+        // تأثير الاحتفال بالقصاصات الملونة
+        function spawnConfetti(count = 20) {
+            const colors = ['#f43f5e', '#10b981', '#3b82f6', '#f59e0b', '#8b5cf6'];
+            for (let i = 0; i < count; i++) {
+                const c = document.createElement('div');
+                c.className = 'confetti';
+                c.style.left = Math.random() * 100 + 'vw';
+                c.style.top = '-10px';
+                c.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                c.style.animationDuration = (Math.random() * 2 + 1.5) + 's';
+                document.body.appendChild(c);
+                setTimeout(() => c.remove(), 3500);
+            }
+        }
+    </script>
+</body>
+</html>
